@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Unlocked
 // @namespace    https://github.com/Magerko/google-unlocked
-// @version      2.0.3
+// @version      2.0.4
 // @description  Shows domains removed from Google results by DMCA complaints, using the Lumen database.
 // @license      MIT
 // @homepageURL  https://github.com/Magerko/google-unlocked
@@ -196,6 +196,10 @@
 // @match        *://www.google.cat/search*
 // @match        https://lumendatabase.org/*
 // @match        https://www.lumendatabase.org/*
+// @match        https://chillingeffects.org/*
+// @match        https://www.chillingeffects.org/*
+// @match        http://chillingeffects.org/*
+// @match        http://www.chillingeffects.org/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -206,6 +210,8 @@
 // @grant        GM_registerMenuCommand
 // @connect      lumendatabase.org
 // @connect      www.lumendatabase.org
+// @connect      chillingeffects.org
+// @connect      www.chillingeffects.org
 // @noframes
 // @run-at       document-idle
 // ==/UserScript==
@@ -219,8 +225,8 @@
   const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
   const CACHE_PREFIX = 'gu:notice:';
   const COLLAPSED_LIMIT = 30;
-  const NOTICE_HREF = /lumendatabase\.org(?:\/|%2F)notices(?:\/|%2F)(\d+)/i;
-  const NOTICE_HREF_GLOBAL = /lumendatabase\.org(?:\/|%2F)notices(?:\/|%2F)(\d+)/gi;
+  const NOTICE_HREF = /(?:lumendatabase\.org(?:\/|%2F)notices(?:\/|%2F)|chillingeffects\.org(?:\/|%2F)notice\.cgi[^\n\r\"'<>]*?[?&](?:sID|id)=)(\d+)/i;
+  const NOTICE_HREF_GLOBAL = /(?:lumendatabase\.org(?:\/|%2F)notices(?:\/|%2F)|chillingeffects\.org(?:\/|%2F)notice\.cgi[^\n\r\"'<>]*?[?&](?:sID|id)=)(\d+)/gi;
   const LINE_RE = /^(.+?)\s+-\s+(\d+)\s+URLs?$/i;
   // Letters/digits/hyphens in dot-separated labels, optional leading "*.", at least one dot.
   const DOMAIN_RE = /^(\*\.)?[\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?(\.[\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?)+$/u;
@@ -428,7 +434,7 @@
     const html = doc.documentElement ? doc.documentElement.innerHTML : '';
     if (/lumendatabase\.org|LumenDatabase\.org|chillingeffects\.org/i.test(html)) return true;
     const text = (doc.body && (doc.body.innerText || doc.body.textContent)) || '';
-    return /LumenDatabase\.org|lumendatabase\.org/i.test(text);
+    return /LumenDatabase\.org|lumendatabase\.org|chillingeffects\.org/i.test(text);
   }
 
   function detectGate(html, finalUrl) {
@@ -936,7 +942,7 @@ const RES_WAIT_MS = 45000;
 const HOUR_MS = 3600000;
 const MAX_MINUTE_WAIT_MS = 25000;
 
-const isLumen = /(^|\.)lumendatabase\.org$/i.test(location.hostname);
+const isLumen = /(^|\.)(lumendatabase|chillingeffects)\.org$/i.test(location.hostname);
 
 function gmGet(key, def) {
   try {
@@ -1077,6 +1083,11 @@ function openLumenTab(active) {
   GM_openInTab(LUMEN_ABOUT, { active: !!active, insert: true, setParent: true });
 }
 
+function hostNoticePath(id) {
+  if (/(^|\.)chillingeffects\.org$/i.test(location.hostname)) return '/notice.cgi?sID=' + encodeURIComponent(String(id));
+  return '/notices/' + encodeURIComponent(String(id));
+}
+
 async function ensureHost(active) {
   if (hostIsAlive()) return true;
   const since = Date.now();
@@ -1206,7 +1217,7 @@ function runLumenHost() {
         });
         return;
       }
-      const res = await fetch('/notices/' + encodeURIComponent(String(req.id)), { credentials: 'include' });
+      const res = await fetch(hostNoticePath(req.id), { credentials: 'include' });
       const html = await res.text();
       gmSet(resKey, { status: res.status, url: res.url, html });
     } catch (e) {
