@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Google Unlocked
 // @namespace    https://github.com/Magerko/google-unlocked
-// @version      2.0.2
+// @version      2.0.3
 // @description  Shows domains removed from Google results by DMCA complaints, using the Lumen database.
 // @license      MIT
 // @homepageURL  https://github.com/Magerko/google-unlocked
@@ -219,7 +219,8 @@
   const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
   const CACHE_PREFIX = 'gu:notice:';
   const COLLAPSED_LIMIT = 30;
-  const NOTICE_HREF = /lumendatabase\.org\/notices\/(\d+)/i;
+  const NOTICE_HREF = /lumendatabase\.org(?:\/|%2F)notices(?:\/|%2F)(\d+)/i;
+  const NOTICE_HREF_GLOBAL = /lumendatabase\.org(?:\/|%2F)notices(?:\/|%2F)(\d+)/gi;
   const LINE_RE = /^(.+?)\s+-\s+(\d+)\s+URLs?$/i;
   // Letters/digits/hyphens in dot-separated labels, optional leading "*.", at least one dot.
   const DOMAIN_RE = /^(\*\.)?[\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?(\.[\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?)+$/u;
@@ -236,6 +237,7 @@
       search: 'искать на сайте',
       complaints: 'Жалобы:',
       empty: 'В загруженных жалобах доменов не найдено.',
+      noIds: 'Нашли уведомление Google про удаления, но не удалось вытащить ID жалобы из ссылки. Откройте ссылку на Lumen вручную и проверьте, что это страница /notices/…',
       gate: 'Lumen просит подтвердить, что вы человек. Откройте Lumen, пройдите проверку (достаточно один раз за сессию) и вернитесь на эту вкладку.',
       gateTab: 'Открыли вкладку Lumen — пройдите проверку, мы вернёмся сюда сами.',
       limited: (time) => `Лимит Lumen: продолжим в ${time}`,
@@ -259,6 +261,7 @@
       search: 'шукати на сайті',
       complaints: 'Скарги:',
       empty: 'У завантажених скаргах доменів не знайдено.',
+      noIds: 'Знайшли повідомлення Google про видалення, але не вдалося витягнути ID скарги з посилання. Відкрийте посилання на Lumen вручну і перевірте, що це сторінка /notices/…',
       gate: 'Lumen просить підтвердити, що ви людина. Відкрийте Lumen, пройдіть перевірку (достатньо один раз за сесію) і поверніться на цю вкладку.',
       gateTab: 'Відкрили вкладку Lumen — пройдіть перевірку, ми повернемося сюди самі.',
       limited: (time) => `Ліміт Lumen: продовжимо о ${time}`,
@@ -282,6 +285,7 @@
       search: 'search this site',
       complaints: 'Complaints:',
       empty: 'No domains found in the loaded complaints.',
+      noIds: 'Found Google’s removal notice, but could not extract a Lumen complaint ID from the link. Open the Lumen link manually and check that it is a /notices/… page.',
       gate: 'Lumen asks you to confirm you are human. Open Lumen, pass the check (once per session is enough) and come back to this tab.',
       gateTab: 'We opened a Lumen tab: pass the check there and we will bring you back here.',
       limited: (time) => `Lumen limit reached: we will continue at ${time}`,
@@ -373,17 +377,58 @@
     return STRINGS.en;
   }
 
-  function findNoticeIds(doc) {
-    const seen = new Set();
-    const out = [];
-    for (const a of doc.querySelectorAll('a[href*="lumendatabase.org/notices/"]')) {
-      const m = NOTICE_HREF.exec(a.getAttribute('href') || '');
-      if (m && !seen.has(m[1])) {
+  function unwrapHref(raw) {
+    let s = String(raw || '');
+    for (let i = 0; i < 2; i++) {
+      try {
+        s = decodeURIComponent(s);
+      } catch (e) {
+        break;
+      }
+    }
+    try {
+      const u = new URL(s, 'https://www.google.com');
+      const nested = u.searchParams.get('q') || u.searchParams.get('url');
+      if (nested && /lumendatabase\.org|chillingeffects\.org/i.test(nested)) return nested;
+    } catch (e) { /* keep s */ }
+    return s;
+  }
+
+  function collectNoticeIdsFromText(text, seen, out) {
+    NOTICE_HREF_GLOBAL.lastIndex = 0;
+    let m;
+    const src = String(text || '');
+    while ((m = NOTICE_HREF_GLOBAL.exec(src))) {
+      if (!seen.has(m[1])) {
         seen.add(m[1]);
         out.push(m[1]);
       }
     }
+  }
+
+  function findNoticeIds(doc) {
+    const seen = new Set();
+    const out = [];
+    const anchors = doc.querySelectorAll('a[href], area[href]');
+    for (const a of anchors) {
+      const href = a.getAttribute('href') || '';
+      const ping = a.getAttribute('ping') || '';
+      if (!/lumen|chillingeffects|%2flumen|%2fchillingeffects/i.test(href + ' ' + ping)) continue;
+      collectNoticeIdsFromText(href, seen, out);
+      collectNoticeIdsFromText(ping, seen, out);
+      collectNoticeIdsFromText(unwrapHref(href), seen, out);
+      collectNoticeIdsFromText(unwrapHref(ping), seen, out);
+    }
+    // Mobile/RU SERPs often bury the ID only inside encoded /url?q=… markup.
+    if (doc.documentElement) collectNoticeIdsFromText(doc.documentElement.innerHTML, seen, out);
     return out;
+  }
+
+  function hasRemovalFooter(doc) {
+    const html = doc.documentElement ? doc.documentElement.innerHTML : '';
+    if (/lumendatabase\.org|LumenDatabase\.org|chillingeffects\.org/i.test(html)) return true;
+    const text = (doc.body && (doc.body.innerText || doc.body.textContent)) || '';
+    return /LumenDatabase\.org|lumendatabase\.org/i.test(text);
   }
 
   function detectGate(html, finalUrl) {
@@ -477,7 +522,14 @@
   function findInsertion(doc) {
     const botstuff = doc.getElementById('botstuff');
     if (botstuff) return { parent: botstuff, before: botstuff.firstChild };
-    const link = doc.querySelector('a[href*="lumendatabase.org/notices/"]');
+    let link = null;
+    for (const a of doc.querySelectorAll('a[href]')) {
+      const href = a.getAttribute('href') || '';
+      if (/lumendatabase\.org|chillingeffects\.org|%2flumen|%2fchillingeffects/i.test(href)) {
+        link = a;
+        break;
+      }
+    }
     if (link) {
       let node = link.closest('div') || link;
       while (node.parentElement && node.parentElement !== doc.body && node.parentElement.children.length === 1) {
@@ -506,7 +558,7 @@
     const results = new Map();
     const failed = new Map();
     const unavailable = new Set();
-    let status = 'idle'; // idle | loading | done | gate | rate
+    let status = 'idle'; // idle | loading | done | gate | rate | noids
     let pumping = false;
     let expanded = false;
     let block = null;
@@ -515,6 +567,7 @@
     let limitedUntil = 0;
     let limitTimer = null;
     let tokenRejected = false;
+    let missingIds = false;
     const cacheChecked = new Set();
     const openDomains = new Set();
     const formatTime = opts.formatTime || ((ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
@@ -572,6 +625,13 @@
 
       if (tokenRejected) {
         block.appendChild(el(doc, 'div', { style: MUTED + 'margin-bottom:8px;', text: t.tokenRejected }));
+      }
+
+      if (missingIds || status === 'noids') {
+        const box = el(doc, 'div', { style: 'border:' + BORDER + ';border-radius:6px;padding:8px 12px;margin-bottom:8px;' });
+        box.appendChild(el(doc, 'div', { text: t.noIds }));
+        box.appendChild(button(t.retry, retry));
+        block.appendChild(box);
       }
 
       const previewRows = aggregate(ids.map((id) => results.get(id)).filter(Boolean));
@@ -781,6 +841,12 @@
           }
         }
       }
+      addIds(findNoticeIds(doc));
+      if (!ids.length) {
+        if (hasRemovalFooter(doc)) showMissingIds();
+        return Promise.resolve();
+      }
+      missingIds = false;
       return pump();
     }
 
@@ -795,9 +861,20 @@
       return added;
     }
 
+    function showMissingIds() {
+      missingIds = true;
+      status = 'noids';
+      render();
+    }
+
     function scan() {
-      if (addIds(findNoticeIds(doc)) && !pumping && (status === 'idle' || status === 'done')) {
+      if (addIds(findNoticeIds(doc)) && !pumping && (status === 'idle' || status === 'done' || status === 'noids')) {
+        missingIds = false;
         pump();
+        return;
+      }
+      if (!ids.length && !missingIds && hasRemovalFooter(doc) && (status === 'idle' || status === 'noids')) {
+        showMissingIds();
       }
     }
 
@@ -818,15 +895,17 @@
         timer = setTimeout(scan, 300);
       });
       observer.observe(doc.body, { childList: true, subtree: true });
+      // Mobile SERPs often inject the Lumen footer late after scroll.
       const giveUp = setTimeout(() => {
         if (observer) observer.disconnect();
         observer = null;
-      }, 60000);
+      }, 180000);
       if (giveUp && giveUp.unref) giveUp.unref();
     }
 
     addIds(findNoticeIds(doc));
     if (ids.length) await pump();
+    else if (hasRemovalFooter(doc)) showMissingIds();
 
     return {
       retry,
@@ -835,7 +914,7 @@
     };
   }
 
-  const api = { budgetCheck, parseNoticeJson, nextHourStart, LIMITS_ANON, LIMITS_TOKEN, findNoticeIds, detectGate, parseNotice, aggregate, buildSiteSearchUrl, noticeHasUrls, run, strings, BLOCK_ID };
+  const api = { budgetCheck, parseNoticeJson, nextHourStart, LIMITS_ANON, LIMITS_TOKEN, findNoticeIds, hasRemovalFooter, unwrapHref, detectGate, parseNotice, aggregate, buildSiteSearchUrl, noticeHasUrls, run, strings, BLOCK_ID };
   globalThis.GoogleUnlocked = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
