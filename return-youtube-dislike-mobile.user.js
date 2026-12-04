@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Return YouTube Dislike (Grok)
 // @namespace    https://github.com/WhisperSign/elemity
-// @version      1.0.3
+// @version      1.0.4
 // @description  Shows like/dislike counts on YouTube mobile Compactify + slim action bars via returnyoutubedislikeapi.com
 // @author       WhisperSign (API by returnyoutubedislike.com / Anarios)
 // @license      MIT
@@ -21,6 +21,7 @@
     const STYLE_ID = "ryd-grok-style";
     const LIKE_COUNT_ID = "ryd-grok-like-count";
     const DISLIKE_COUNT_ID = "ryd-grok-dislike-count";
+    const SPACER_ID = "ryd-grok-proximity-spacer";
     const API = "https://returnyoutubedislikeapi.com/votes?videoId=";
 
     const cache = new Map();
@@ -28,26 +29,32 @@
     let inFlight = null;
 
     function ensureStyles() {
-        if (document.getElementById(STYLE_ID)) return;
-        const style = document.createElement("style");
-        style.id = STYLE_ID;
+        let style = document.getElementById(STYLE_ID);
+        if (!style) {
+            style = document.createElement("style");
+            style.id = STYLE_ID;
+            (document.head || document.documentElement).appendChild(style);
+        }
+        // Always refresh so upgrades apply without a hard cache wipe.
         style.textContent = `
 /* Compactify: keep room for counts next to icons */
 .ytCompactifyVideoActionBarViewModelActionButtons{
   overflow-x:auto !important;
   overflow-y:hidden !important;
+  align-items:center !important;
 }
 .ytCompactifyVideoActionBarViewModelHidden{display:flex !important;}
 .ytCompactifyVideoActionBarViewModelUnmeasured{opacity:1 !important; pointer-events:auto !important;}
 
-/* Counts need real width — do not pull chips over each other. */
+/* Law of proximity: each vote chip is one tight group. */
 like-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
-dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton{
+dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
+.slim-video-action-bar-actions > like-button-view-model,
+.slim-video-action-bar-actions > dislike-button-view-model{
   min-width:auto !important;
   width:auto !important;
   max-width:none !important;
-  margin-inline-start:0 !important;
-  margin-inline-end:4px !important;
+  margin:0 !important;
   overflow:visible !important;
   flex:0 0 auto !important;
 }
@@ -63,13 +70,43 @@ dislike-button-view-model button.ryd-grok-has-count,
   display:inline-flex !important;
   align-items:center !important;
   justify-content:center !important;
-  gap:4px !important;
+  gap:2px !important; /* icon + number stay glued */
   width:auto !important;
   min-width:0 !important;
   max-width:none !important;
   overflow:visible !important;
-  padding-inline:4px 8px !important;
+  padding-inline:2px !important;
   box-sizing:border-box !important;
+}
+
+like-button-view-model button.ryd-grok-has-count .ytSpecButtonShapeNextIcon,
+dislike-button-view-model button.ryd-grok-has-count .ytSpecButtonShapeNextIcon,
+like-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon"],
+dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon"]{
+  margin:0 !important;
+  margin-inline-end:0 !important;
+  padding:0 !important;
+}
+
+/* Distinct gap between Like-group and Dislike-group */
+#${SPACER_ID}{
+  display:block !important;
+  flex:0 0 14px !important;
+  width:14px !important;
+  min-width:14px !important;
+  max-width:14px !important;
+  height:1px !important;
+  margin:0 !important;
+  padding:0 !important;
+  border:0 !important;
+  pointer-events:none !important;
+  overflow:hidden !important;
+}
+
+/* Standard gap after the Dislike group before PiP / ⋮ */
+dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
+.slim-video-action-bar-actions > dislike-button-view-model{
+  margin-inline-end:8px !important;
 }
 
 #${LIKE_COUNT_ID},
@@ -89,7 +126,6 @@ dislike-button-view-model button.ryd-grok-has-count,
   padding:0 !important;
 }
 `;
-        (document.head || document.documentElement).appendChild(style);
     }
 
     function getVideoId() {
@@ -172,6 +208,24 @@ dislike-button-view-model button.ryd-grok-has-count,
         return true;
     }
 
+    function ensureProximitySpacer(likeHost, dislikeHost) {
+        if (!likeHost || !dislikeHost || likeHost.parentElement !== dislikeHost.parentElement) {
+            document.getElementById(SPACER_ID)?.remove();
+            return;
+        }
+        let spacer = document.getElementById(SPACER_ID);
+        if (!spacer) {
+            spacer = document.createElement("span");
+            spacer.id = SPACER_ID;
+            spacer.setAttribute("aria-hidden", "true");
+            spacer.setAttribute("data-ryd-proximity", "1");
+        }
+        // Insert only — never relocate YouTube's like/dislike hosts.
+        if (likeHost.nextElementSibling !== spacer) {
+            likeHost.after(spacer);
+        }
+    }
+
     function unhideCompactify() {
         const root =
             document.querySelector("yt-compactify-video-action-bar-view-model") ||
@@ -240,6 +294,7 @@ dislike-button-view-model button.ryd-grok-has-count,
             if (getVideoId() !== videoId) return;
             setCount(likeHost, LIKE_COUNT_ID, votes.likes);
             setCount(dislikeHost, DISLIKE_COUNT_ID, votes.dislikes);
+            ensureProximitySpacer(likeHost, dislikeHost);
             unhideCompactify();
         } catch (_) {
             // Keep UI intact if API is unreachable.
