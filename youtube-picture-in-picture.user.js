@@ -4,7 +4,7 @@
 // @author      dinoosauro, WhisperSign
 // @license     MIT
 // @match       *://*.youtube.com/*
-// @version     1.1.0
+// @version     1.1.1
 // @namespace   https://github.com/WhisperSign/elemity
 // @homepageURL https://github.com/WhisperSign/elemity
 // @downloadURL https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-picture-in-picture.user.js
