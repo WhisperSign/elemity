@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name        YouTube Picture-in-Picture (Grok)
-// @description Add a Picture-in-Picture button next to Like/Share on YouTube (supports Compactify mobile action bar)
+// @description Like / Dislike / PiP / ⋮ on YouTube; moves Share into the overflow menu
 // @author      dinoosauro, WhisperSign
 // @license     MIT
 // @match       *://*.youtube.com/*
-// @version     1.2.1
+// @version     1.3.0
 // @namespace   https://github.com/WhisperSign/elemity
 // @homepageURL https://github.com/WhisperSign/elemity
 // @downloadURL https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-picture-in-picture.user.js
@@ -17,18 +17,19 @@
 
     const BUTTON_ID = "yt-pip-userscript-btn";
     const STYLE_ID = "yt-pip-userscript-style";
+    const SHARE_HIDE_CLASS = "yt-pip-hide-share";
+    const SHARE_MENU_ID = "yt-pip-share-menu-item";
     const PIP_PATH =
         "M2 6.25C2 4.45507 3.45507 3 5.25 3H18.75C20.5449 3 22 4.45507 22 6.25V12H20.5V6.25C20.5 5.2835 19.7165 4.5 18.75 4.5H5.25C4.2835 4.5 3.5 5.2835 3.5 6.25V15.75C3.5 16.7165 4.2835 17.5 5.25 17.5H11V19H5.25C3.45507 19 2 17.5449 2 15.75V6.25ZM14 13C12.8954 13 12 13.8954 12 15V20C12 21.1046 12.8954 22 14 22H21C22.1046 22 23 21.1046 23 20V15C23 13.8954 22.1046 13 21 13H14Z";
-
-    // Compactify hides action chips with Hidden/Unmeasured when Subscribe is wide.
-    // Never clone YouTube custom elements — that can break Lit reconciliation on iOS.
+    const SHARE_PATH =
+        "M15 5.63 20.66 12 15 18.37V14h-1c-3.96 0-7.14 1-9.75 3.09 1.84-4.07 5.11-6.4 9.89-7.1l.86-.13V5.63M14 3v6C6.22 10.13 3.11 15.33 2 21c2.78-3.97 6.44-6 12-6v6l8-9-8-9z";
 
     function ensureStyles() {
         if (document.getElementById(STYLE_ID)) return;
         const style = document.createElement("style");
         style.id = STYLE_ID;
         style.textContent = `
-/* Keep Compactify Like/Share row visible instead of display:none / opacity:0 */
+/* Keep Compactify Like row visible instead of display:none / opacity:0 */
 .ytCompactifyVideoActionBarViewModelActionButtons{
   overflow-x:auto !important;
   overflow-y:hidden !important;
@@ -42,6 +43,12 @@
 .ytCompactifyVideoActionBarViewModelUnmeasured{
   opacity:1 !important;
   pointer-events:auto !important;
+}
+
+/* Move Share off the main row (into ⋮ menu via JS) */
+.${SHARE_HIDE_CLASS},
+.${SHARE_HIDE_CLASS}.ytCompactifyVideoActionBarViewModelHidden{
+  display:none !important;
 }
 
 #${BUTTON_ID}{
@@ -71,8 +78,35 @@ ytd-watch-metadata #${BUTTON_ID}{
   padding:0 12px;
   background:var(--yt-spec-badge-chip-background, rgba(0,0,0,.05));
 }
+
+#${SHARE_MENU_ID}{
+  display:block;
+  width:100%;
+}
+#${SHARE_MENU_ID} .yt-pip-share-row{
+  display:flex;
+  align-items:center;
+  gap:16px;
+  width:100%;
+  min-height:48px;
+  padding:0 16px;
+  box-sizing:border-box;
+  border:0;
+  background:transparent;
+  color:inherit;
+  font: inherit;
+  text-align:left;
+  cursor:pointer;
+}
+#${SHARE_MENU_ID} .yt-pip-share-row:active{opacity:.7}
+#${SHARE_MENU_ID} svg{width:24px;height:24px;flex:0 0 auto;fill:currentColor}
+#${SHARE_MENU_ID} .yt-pip-share-label{font-size:1.6rem;line-height:2.2rem}
 `;
         (document.head || document.documentElement).appendChild(style);
+    }
+
+    function isShareLabel(text) {
+        return /share|поделиться|teilen|compartir|partager|共有|공유/i.test(text || "");
     }
 
     function isUsable(el) {
@@ -108,6 +142,19 @@ ytd-watch-metadata #${BUTTON_ID}{
         );
     }
 
+    function findShareControls(bar) {
+        const root = bar || document;
+        return Array.from(
+            root.querySelectorAll(
+                ":scope > button-view-model, :scope > yt-button-view-model, button-view-model, yt-button-view-model"
+            )
+        ).filter((el) => {
+            if (bar && el.parentElement !== bar) return false;
+            const label = el.querySelector("button")?.getAttribute("aria-label") || el.getAttribute("aria-label") || "";
+            return isShareLabel(label);
+        });
+    }
+
     function unhideCompactifyButtons() {
         const root =
             document.querySelector("yt-compactify-video-action-bar-view-model") ||
@@ -120,11 +167,94 @@ ytd-watch-metadata #${BUTTON_ID}{
             ),
         ];
         for (const node of nodes) {
+            if (node.classList.contains(SHARE_HIDE_CLASS)) continue;
             node.classList.remove(
                 "ytCompactifyVideoActionBarViewModelHidden",
                 "ytCompactifyVideoActionBarViewModelUnmeasured"
             );
         }
+    }
+
+    function hideShareOnMainBar(bar) {
+        if (!bar) return;
+        for (const share of findShareControls(bar)) {
+            share.classList.add(SHARE_HIDE_CLASS);
+            share.setAttribute("data-yt-pip-share-source", "1");
+        }
+    }
+
+    function clickNativeShare() {
+        const source =
+            document.querySelector("[data-yt-pip-share-source] button") ||
+            document.querySelector(
+                `.${SHARE_HIDE_CLASS} button, .ytCompactifyVideoActionBarViewModelActionButtons button[aria-label*="Поделиться" i], .slim-video-action-bar-actions button[aria-label*="Поделиться" i], #top-level-buttons-computed button[aria-label*="Share" i], #top-level-buttons-computed button[aria-label*="Поделиться" i]`
+            );
+        source?.click();
+    }
+
+    function closeOverflowSheet() {
+        const close =
+            document.querySelector("bottom-sheet-layout button.close-button") ||
+            document.querySelector("yt-web-scrim button") ||
+            document.querySelector("button[aria-label='Закрыть']");
+        close?.click();
+    }
+
+    function buildShareMenuItem() {
+        const wrap = document.createElement("div");
+        wrap.id = SHARE_MENU_ID;
+        wrap.setAttribute("data-yt-pip-share-item", "1");
+
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "yt-pip-share-row";
+        row.setAttribute("role", "menuitem");
+        row.setAttribute("aria-label", "Поделиться");
+
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", SHARE_PATH);
+        svg.append(path);
+
+        const label = document.createElement("span");
+        label.className = "yt-pip-share-label";
+        label.textContent = "Поделиться";
+
+        row.append(svg, label);
+        row.addEventListener(
+            "click",
+            (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                closeOverflowSheet();
+                // Let the sheet start closing before opening share.
+                setTimeout(() => clickNativeShare(), 50);
+            },
+            true
+        );
+
+        wrap.append(row);
+        return wrap;
+    }
+
+    function ensureShareInOverflowMenu() {
+        if (document.getElementById(SHARE_MENU_ID)) return;
+
+        const list =
+            document.querySelector("bottom-sheet-layout yt-list-view-model") ||
+            document.querySelector("yt-list-view-model.ytListViewModelHost") ||
+            document.querySelector("ytm-menu-popup-renderer #items") ||
+            null;
+        if (!list) return;
+
+        // Only inject into the watch overflow sheet that already has Save/Report-like items.
+        const text = list.textContent || "";
+        if (!/Сохранить|Пожаловаться|Save|Report|Скачать|Download/i.test(text)) return;
+        if (isShareLabel(text) && list.querySelector(`#${SHARE_MENU_ID}`)) return;
+
+        list.prepend(buildShareMenuItem());
     }
 
     function buildPipIcon() {
@@ -176,19 +306,25 @@ ytd-watch-metadata #${BUTTON_ID}{
     }
 
     function placeInActionBar(btn, bar) {
+        // Desired visible order: Like, Dislike, PiP, ⋮
         const overflow = bar.querySelector(":scope > yt-overflow-menu-button-view-model");
         if (overflow) {
             bar.insertBefore(btn, overflow);
             return;
         }
-        const share = Array.from(bar.querySelectorAll(":scope > button-view-model")).find((el) => {
-            const label = el.querySelector("button")?.getAttribute("aria-label") || "";
-            return /share|поделиться|teilen|compartir|partager|共有|공유/i.test(label);
-        });
-        if (share) {
-            share.after(btn);
+
+        const dislike = bar.querySelector(":scope > dislike-button-view-model");
+        if (dislike) {
+            dislike.after(btn);
             return;
         }
+
+        const like = bar.querySelector(":scope > like-button-view-model");
+        if (like) {
+            like.after(btn);
+            return;
+        }
+
         bar.append(btn);
     }
 
@@ -199,11 +335,23 @@ ytd-watch-metadata #${BUTTON_ID}{
 
         const existing = document.getElementById(BUTTON_ID);
         const actionBar = findActionBar();
+        hideShareOnMainBar(actionBar);
+        ensureShareInOverflowMenu();
+
         const actionBarUsable = isUsable(actionBar);
         const mount = actionBarUsable ? actionBar : findSubscribeMount();
         if (!mount) return;
 
-        if (existing && mount.contains(existing) && isUsable(existing)) return;
+        if (existing && mount.contains(existing) && isUsable(existing)) {
+            // Keep PiP immediately before ⋮ even if YouTube reorders.
+            if (actionBarUsable) {
+                const overflow = actionBar.querySelector(":scope > yt-overflow-menu-button-view-model");
+                if (overflow && existing.nextElementSibling !== overflow) {
+                    actionBar.insertBefore(existing, overflow);
+                }
+            }
+            return;
+        }
         if (existing) existing.remove();
 
         const btn = buildPipButton();
