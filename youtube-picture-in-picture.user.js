@@ -241,8 +241,14 @@
         const overflow = bar.querySelector(
             ":scope > yt-overflow-menu-button-view-model, :scope > yt-button-view-model:has(button[aria-haspopup])"
         );
+        const share = findShareTemplate(bar);
+
         if (overflow) {
+            // Compactify: Like Dislike Share [PiP] ⋮
             bar.insertBefore(pip, overflow);
+        } else if (share && share.parentElement === bar) {
+            // Legacy slim: keep PiP next to Share instead of after Save/Report.
+            share.after(pip);
         } else {
             bar.append(pip);
         }
