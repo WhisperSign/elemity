@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Return YouTube Dislike (Grok)
 // @namespace    https://github.com/WhisperSign/elemity
-// @version      1.0.1
+// @version      1.0.2
 // @description  Shows like/dislike counts on YouTube mobile Compactify + slim action bars via returnyoutubedislikeapi.com
 // @author       WhisperSign (API by returnyoutubedislike.com / Anarios)
 // @license      MIT
@@ -41,8 +41,10 @@
 .ytCompactifyVideoActionBarViewModelUnmeasured{opacity:1 !important; pointer-events:auto !important;}
 
 like-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
-dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton{
-  min-width:auto !important;
+dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
+.ytCompactifyVideoActionBarViewModelActionButton{
+  min-width:36px !important;
+  margin-inline-start:-10px !important;
 }
 
 like-button-view-model button.ryd-grok-has-count,
@@ -52,22 +54,23 @@ dislike-button-view-model button.ryd-grok-has-count,
   display:inline-flex !important;
   align-items:center !important;
   justify-content:center !important;
-  gap:6px !important;
+  gap:3px !important;
   width:auto !important;
-  min-width:48px !important;
-  padding-inline:10px !important;
+  min-width:0 !important;
+  padding-inline:6px !important;
 }
 
 #${LIKE_COUNT_ID},
 #${DISLIKE_COUNT_ID},
 .ryd-grok-count{
   display:inline-block !important;
-  font-size:1.4rem !important;
-  line-height:1.8rem !important;
+  font-size:1.2rem !important;
+  line-height:1.4rem !important;
   font-weight:500 !important;
   color:inherit !important;
   white-space:nowrap !important;
   pointer-events:none !important;
+  letter-spacing:-0.02em !important;
 }
 `;
         (document.head || document.documentElement).appendChild(style);
@@ -85,17 +88,12 @@ dislike-button-view-model button.ryd-grok-has-count,
     function formatCount(n) {
         const num = Number(n);
         if (!Number.isFinite(num)) return "";
-        try {
-            return new Intl.NumberFormat(document.documentElement.lang || navigator.language || "ru", {
-                notation: "compact",
-                compactDisplay: "short",
-                maximumFractionDigits: 1,
-            }).format(num);
-        } catch (_) {
-            if (num >= 1e6) return `${(num / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
-            if (num >= 1e3) return `${(num / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
-            return String(num);
-        }
+        // Compact Latin suffixes so Russian "тыс./млн" never appear on the chips.
+        const trim = (value) => String(value).replace(/\.0$/, "");
+        if (num >= 1e9) return `${trim((num / 1e9).toFixed(1))}B`;
+        if (num >= 1e6) return `${trim((num / 1e6).toFixed(1))}M`;
+        if (num >= 1e3) return `${trim((num / 1e3).toFixed(1))}K`;
+        return String(Math.round(num));
     }
 
     function findActionBar() {

@@ -4,7 +4,7 @@
 // @author      dinoosauro, WhisperSign
 // @license     MIT
 // @match       *://*.youtube.com/*
-// @version     1.3.0
+// @version     1.3.1
 // @namespace   https://github.com/WhisperSign/elemity
 // @homepageURL https://github.com/WhisperSign/elemity
 // @downloadURL https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-picture-in-picture.user.js
@@ -34,9 +34,15 @@
   overflow-x:auto !important;
   overflow-y:hidden !important;
   min-width:0 !important;
+  column-gap:0 !important;
+  padding-inline-end:4px !important;
   scrollbar-width:none;
 }
 .ytCompactifyVideoActionBarViewModelActionButtons::-webkit-scrollbar{display:none}
+.ytCompactifyVideoActionBarViewModelActionButton{
+  min-width:36px !important;
+  margin-inline-start:-10px !important;
+}
 .ytCompactifyVideoActionBarViewModelHidden{
   display:flex !important;
 }
@@ -57,7 +63,7 @@
   justify-content:center;
   flex:0 0 auto;
   box-sizing:border-box;
-  width:48px;
+  width:36px;
   height:36px;
   margin:0;
   padding:0;
@@ -69,7 +75,7 @@
   -webkit-tap-highlight-color:transparent;
 }
 #${BUTTON_ID}:active{opacity:.75}
-#${BUTTON_ID} svg{width:24px;height:24px;display:block;fill:currentColor;pointer-events:none}
+#${BUTTON_ID} svg{width:22px;height:22px;display:block;fill:currentColor;pointer-events:none}
 html:not([dark]) #${BUTTON_ID}{background:rgba(0,0,0,.05)}
 ytd-watch-metadata #${BUTTON_ID}{
   width:auto;
