@@ -4,7 +4,7 @@
 // @author      dinoosauro, WhisperSign
 // @license     MIT
 // @match       *://*.youtube.com/*
-// @version     1.3.1
+// @version     1.3.2
 // @namespace   https://github.com/WhisperSign/elemity
 // @homepageURL https://github.com/WhisperSign/elemity
 // @downloadURL https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-picture-in-picture.user.js
@@ -41,7 +41,18 @@
 .ytCompactifyVideoActionBarViewModelActionButtons::-webkit-scrollbar{display:none}
 .ytCompactifyVideoActionBarViewModelActionButton{
   min-width:36px !important;
-  margin-inline-start:-10px !important;
+  margin-inline-start:0 !important;
+}
+like-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
+dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton{
+  min-width:auto !important;
+  width:auto !important;
+  overflow:visible !important;
+  flex:0 0 auto !important;
+}
+yt-overflow-menu-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
+#${BUTTON_ID}{
+  margin-inline-start:-2px !important;
 }
 .ytCompactifyVideoActionBarViewModelHidden{
   display:flex !important;
@@ -65,7 +76,8 @@
   box-sizing:border-box;
   width:36px;
   height:36px;
-  margin:0;
+  margin-block:0;
+  margin-inline-end:0;
   padding:0;
   border:0;
   border-radius:18px;

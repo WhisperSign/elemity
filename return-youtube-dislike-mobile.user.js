@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Return YouTube Dislike (Grok)
 // @namespace    https://github.com/WhisperSign/elemity
-// @version      1.0.2
+// @version      1.0.3
 // @description  Shows like/dislike counts on YouTube mobile Compactify + slim action bars via returnyoutubedislikeapi.com
 // @author       WhisperSign (API by returnyoutubedislike.com / Anarios)
 // @license      MIT
@@ -40,11 +40,20 @@
 .ytCompactifyVideoActionBarViewModelHidden{display:flex !important;}
 .ytCompactifyVideoActionBarViewModelUnmeasured{opacity:1 !important; pointer-events:auto !important;}
 
+/* Counts need real width — do not pull chips over each other. */
 like-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
-dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
+dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton{
+  min-width:auto !important;
+  width:auto !important;
+  max-width:none !important;
+  margin-inline-start:0 !important;
+  margin-inline-end:4px !important;
+  overflow:visible !important;
+  flex:0 0 auto !important;
+}
+
 .ytCompactifyVideoActionBarViewModelActionButton{
   min-width:36px !important;
-  margin-inline-start:-10px !important;
 }
 
 like-button-view-model button.ryd-grok-has-count,
@@ -54,16 +63,21 @@ dislike-button-view-model button.ryd-grok-has-count,
   display:inline-flex !important;
   align-items:center !important;
   justify-content:center !important;
-  gap:3px !important;
+  gap:4px !important;
   width:auto !important;
   min-width:0 !important;
-  padding-inline:6px !important;
+  max-width:none !important;
+  overflow:visible !important;
+  padding-inline:4px 8px !important;
+  box-sizing:border-box !important;
 }
 
 #${LIKE_COUNT_ID},
 #${DISLIKE_COUNT_ID},
 .ryd-grok-count{
   display:inline-block !important;
+  position:relative !important;
+  z-index:1 !important;
   font-size:1.2rem !important;
   line-height:1.4rem !important;
   font-weight:500 !important;
@@ -71,6 +85,8 @@ dislike-button-view-model button.ryd-grok-has-count,
   white-space:nowrap !important;
   pointer-events:none !important;
   letter-spacing:-0.02em !important;
+  margin:0 !important;
+  padding:0 !important;
 }
 `;
         (document.head || document.documentElement).appendChild(style);
