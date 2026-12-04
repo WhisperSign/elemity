@@ -1,28 +1,24 @@
-# YouTube Picture-in-Picture (Grok)
+# YouTube mobile userscripts (Grok)
 
-Userscript that adds a Picture-in-Picture button next to Like / Share on YouTube.
+Compactify-aware fixes for `m.youtube.com`.
 
-Based on [dinoosauro/yt-picture-in-picture-trigger](https://github.com/dinoosauro/yt-picture-in-picture-trigger) / [Greasy Fork 520451](https://greasyfork.org/scripts/520451-youtube-picture-in-picture).
+## YouTube Picture-in-Picture (Grok)
 
-## What broke
+Install: https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-picture-in-picture.user.js
 
-YouTube’s 2026 mobile web UI replaced `.slim-video-action-bar-actions` with:
+- Restores the Compactify action row when YouTube hides it
+- Main chips: Like / Dislike / PiP / ⋮
+- Moves Share into the overflow menu
 
-`yt-compactify-video-action-bar-view-model` → `.ytCompactifyVideoActionBarViewModelActionButtons`
+## Return YouTube Dislike (Grok)
 
-The old script only looked for the slim bar, so the button disappeared.
+Install: https://raw.githubusercontent.com/WhisperSign/elemity/main/return-youtube-dislike-mobile.user.js
 
-## Install
-
-1. Install [Tampermonkey](https://www.tampermonkey.net/), [Violentmonkey](https://violentmonkey.github.io/), or Userscripts (iOS).
-2. Open:
-
-   https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-picture-in-picture.user.js
-
-3. Confirm install. Disable or remove the old Greasy Fork copy so they don’t conflict.
+- Shows like + dislike counts on Compactify / slim icon buttons
+- Uses https://returnyoutubedislikeapi.com
+- Disable or ignore the stock Anarios mobile path if it conflicts; this script targets the new DOM where `.button-renderer-text` is gone
 
 ## Layouts covered
 
 - New mobile Compactify action bar
 - Legacy mobile slim action bar
-- Desktop `#top-level-buttons-computed`
