@@ -1,4 +1,4 @@
-# YouTube Picture-in-Picture (fix)
+# YouTube Picture-in-Picture (Grok)
 
 Userscript that adds a Picture-in-Picture button next to Like / Share on YouTube.
 

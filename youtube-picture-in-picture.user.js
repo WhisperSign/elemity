@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name        YouTube Picture-in-Picture
+// @name        YouTube Picture-in-Picture (Grok)
 // @description Add a Picture-in-Picture button next to Like/Share on YouTube (supports Compactify mobile action bar)
 // @author      dinoosauro, WhisperSign
 // @license     MIT
