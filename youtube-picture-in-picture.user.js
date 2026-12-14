@@ -4,7 +4,7 @@
 // @author      dinoosauro, WhisperSign
 // @license     MIT
 // @match       *://*.youtube.com/*
-// @version     1.3.4
+// @version     1.3.5
 // @namespace   https://github.com/WhisperSign/elemity
 // @homepageURL https://github.com/WhisperSign/elemity
 // @downloadURL https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-picture-in-picture.user.js
@@ -100,6 +100,16 @@ ytd-watch-metadata #${BUTTON_ID}{
 #${SHARE_MENU_ID}{
   display:block;
   width:100%;
+  flex:0 0 auto;
+}
+/* YouTube sizes the sheet for two rows (96px). A third row must be allowed to show. */
+bottom-sheet-layout:has(#${SHARE_MENU_ID}) .ytSpecBottomSheetLayoutContentWrapper,
+bottom-sheet-layout:has(#${SHARE_MENU_ID}) .ytSpecBottomSheetLayoutBottomSheetContent,
+bottom-sheet-layout:has(#${SHARE_MENU_ID}) .ytSpecBottomSheetLayoutHost,
+bottom-sheet-layout:has(#${SHARE_MENU_ID}) .ytSpecBottomSheetLayoutContainer{
+  max-height:none !important;
+  height:auto !important;
+  overflow:visible !important;
 }
 #${SHARE_MENU_ID} .yt-pip-share-row{
   display:flex;
@@ -275,7 +285,23 @@ ytd-watch-metadata #${BUTTON_ID}{
         let item = document.getElementById(SHARE_MENU_ID);
         if (!item) item = buildShareMenuItem();
         placeShareAfterSave(list, item);
+        expandOverflowSheet(list);
         return true;
+    }
+
+    function expandOverflowSheet(list) {
+        const nodes = [
+            list.closest(".ytSpecBottomSheetLayoutContentWrapper"),
+            list.closest(".ytSpecBottomSheetLayoutBottomSheetContent"),
+            list.closest(".ytSpecBottomSheetLayoutHost"),
+            list.closest(".ytSpecBottomSheetLayoutContainer"),
+        ];
+        for (const node of nodes) {
+            if (!node) continue;
+            node.style.setProperty("max-height", "none", "important");
+            node.style.setProperty("height", "auto", "important");
+            node.style.setProperty("overflow", "visible", "important");
+        }
     }
 
     // The overflow sheet is outside the metadata block, so the metadata
