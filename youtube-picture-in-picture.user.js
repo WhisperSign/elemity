@@ -4,7 +4,7 @@
 // @author      dinoosauro, WhisperSign
 // @license     MIT
 // @match       *://*.youtube.com/*
-// @version     1.3.2
+// @version     1.3.3
 // @namespace   https://github.com/WhisperSign/elemity
 // @homepageURL https://github.com/WhisperSign/elemity
 // @downloadURL https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-picture-in-picture.user.js
@@ -173,31 +173,13 @@ ytd-watch-metadata #${BUTTON_ID}{
         });
     }
 
-    function unhideCompactifyButtons() {
-        const root =
-            document.querySelector("yt-compactify-video-action-bar-view-model") ||
-            document.querySelector(".ytCompactifyVideoActionBarViewModelActionButtons");
-        if (!root) return;
-        const nodes = [
-            root,
-            ...root.querySelectorAll(
-                ".ytCompactifyVideoActionBarViewModelHidden, .ytCompactifyVideoActionBarViewModelUnmeasured"
-            ),
-        ];
-        for (const node of nodes) {
-            if (node.classList.contains(SHARE_HIDE_CLASS)) continue;
-            node.classList.remove(
-                "ytCompactifyVideoActionBarViewModelHidden",
-                "ytCompactifyVideoActionBarViewModelUnmeasured"
-            );
-        }
-    }
-
     function hideShareOnMainBar(bar) {
         if (!bar) return;
         for (const share of findShareControls(bar)) {
-            share.classList.add(SHARE_HIDE_CLASS);
-            share.setAttribute("data-yt-pip-share-source", "1");
+            if (!share.classList.contains(SHARE_HIDE_CLASS)) share.classList.add(SHARE_HIDE_CLASS);
+            if (share.getAttribute("data-yt-pip-share-source") !== "1") {
+                share.setAttribute("data-yt-pip-share-source", "1");
+            }
         }
     }
 
@@ -349,7 +331,6 @@ ytd-watch-metadata #${BUTTON_ID}{
     function ensureButton() {
         if (!location.pathname.includes("/watch")) return;
         ensureStyles();
-        unhideCompactifyButtons();
 
         const existing = document.getElementById(BUTTON_ID);
         const actionBar = findActionBar();
@@ -380,26 +361,64 @@ ytd-watch-metadata #${BUTTON_ID}{
         }
     }
 
-    let scheduled = false;
+    // The player rewrites its DOM every frame. Watching the whole document
+    // (or rAF-flushing on each of those mutations) pegs the CPU and heats the phone.
+    let debounceTimer = 0;
+    let watchRoot = null;
+
     function scheduleEnsure() {
-        if (scheduled) return;
-        scheduled = true;
-        requestAnimationFrame(() => {
-            scheduled = false;
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            debounceTimer = 0;
             try {
                 ensureButton();
             } catch (_) {
                 // Never let userscript errors break YouTube UI.
             }
-        });
+        }, 300);
     }
 
-    const observer = new MutationObserver(scheduleEnsure);
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    function watchRootSelector() {
+        return document.querySelector("ytm-slim-video-metadata-section-renderer, ytd-watch-metadata");
+    }
+
+    const metaObserver = new MutationObserver(scheduleEnsure);
+
+    function bindWatchRoot() {
+        const root = watchRootSelector();
+        if (root === watchRoot && root?.isConnected) return;
+        metaObserver.disconnect();
+        watchRoot = root && root.isConnected ? root : null;
+        if (watchRoot) metaObserver.observe(watchRoot, { childList: true, subtree: true });
+    }
+
+    const pageObserver = new MutationObserver(() => {
+        bindWatchRoot();
+        scheduleEnsure();
+    });
+
+    function observePage() {
+        if (!document.body) return;
+        pageObserver.observe(document.body, { childList: true });
+    }
 
     document.addEventListener("yt-navigate-finish", scheduleEnsure, true);
     document.addEventListener("yt-page-data-updated", scheduleEnsure, true);
 
+    if (document.body) observePage();
+    else document.addEventListener("DOMContentLoaded", observePage, { once: true });
+
+    bindWatchRoot();
     scheduleEnsure();
-    setInterval(scheduleEnsure, 1500);
+
+    // Rare safety net if the metadata node is swapped without a body-level mutation.
+    setInterval(() => {
+        if (!location.pathname.includes("/watch")) return;
+        bindWatchRoot();
+        const bar = findActionBar();
+        const pip = document.getElementById(BUTTON_ID);
+        const shareHidden = !bar || bar.querySelector(`.${SHARE_HIDE_CLASS}, [data-yt-pip-share-source]`);
+        if (pip && bar && bar.contains(pip) && shareHidden) return;
+        ensureButton();
+    }, 5000);
 })();

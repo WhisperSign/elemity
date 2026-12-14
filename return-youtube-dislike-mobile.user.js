@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Return YouTube Dislike (Grok)
 // @namespace    https://github.com/WhisperSign/elemity
-// @version      1.0.4
+// @version      1.0.5
 // @description  Shows like/dislike counts on YouTube mobile Compactify + slim action bars via returnyoutubedislikeapi.com
 // @author       WhisperSign (API by returnyoutubedislike.com / Anarios)
 // @license      MIT
@@ -21,7 +21,6 @@
     const STYLE_ID = "ryd-grok-style";
     const LIKE_COUNT_ID = "ryd-grok-like-count";
     const DISLIKE_COUNT_ID = "ryd-grok-dislike-count";
-    const SPACER_ID = "ryd-grok-proximity-spacer";
     const API = "https://returnyoutubedislikeapi.com/votes?videoId=";
 
     const cache = new Map();
@@ -35,7 +34,8 @@
             style.id = STYLE_ID;
             (document.head || document.documentElement).appendChild(style);
         }
-        // Always refresh so upgrades apply without a hard cache wipe.
+        if (style.dataset.rydReady === "1") return;
+        style.dataset.rydReady = "1";
         style.textContent = `
 /* Compactify: keep room for counts next to icons */
 .ytCompactifyVideoActionBarViewModelActionButtons{
@@ -48,13 +48,22 @@
 
 /* Law of proximity: each vote chip is one tight group. */
 like-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
+.slim-video-action-bar-actions > like-button-view-model{
+  min-width:auto !important;
+  width:auto !important;
+  max-width:none !important;
+  margin-block:0 !important;
+  margin-inline:0 14px !important; /* tight icon+count, then a clear gap before dislike */
+  overflow:visible !important;
+  flex:0 0 auto !important;
+}
 dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
-.slim-video-action-bar-actions > like-button-view-model,
 .slim-video-action-bar-actions > dislike-button-view-model{
   min-width:auto !important;
   width:auto !important;
   max-width:none !important;
-  margin:0 !important;
+  margin-block:0 !important;
+  margin-inline:0 8px !important;
   overflow:visible !important;
   flex:0 0 auto !important;
 }
@@ -86,27 +95,6 @@ dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon
   margin:0 !important;
   margin-inline-end:0 !important;
   padding:0 !important;
-}
-
-/* Distinct gap between Like-group and Dislike-group */
-#${SPACER_ID}{
-  display:block !important;
-  flex:0 0 14px !important;
-  width:14px !important;
-  min-width:14px !important;
-  max-width:14px !important;
-  height:1px !important;
-  margin:0 !important;
-  padding:0 !important;
-  border:0 !important;
-  pointer-events:none !important;
-  overflow:hidden !important;
-}
-
-/* Standard gap after the Dislike group before PiP / ⋮ */
-dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
-.slim-video-action-bar-actions > dislike-button-view-model{
-  margin-inline-end:8px !important;
 }
 
 #${LIKE_COUNT_ID},
@@ -193,10 +181,13 @@ dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
             else button.append(span);
         }
 
-        button.classList.add("ryd-grok-has-count");
-        // Prefer icon+text look over pure icon-button when counts exist.
-        button.classList.remove("ytSpecButtonShapeNextIconButton");
-        button.classList.add("ytSpecButtonShapeNextIconLeading");
+        if (!button.classList.contains("ryd-grok-has-count")) button.classList.add("ryd-grok-has-count");
+        if (button.classList.contains("ytSpecButtonShapeNextIconButton")) {
+            button.classList.remove("ytSpecButtonShapeNextIconButton");
+        }
+        if (!button.classList.contains("ytSpecButtonShapeNextIconLeading")) {
+            button.classList.add("ytSpecButtonShapeNextIconLeading");
+        }
         return span;
     }
 
@@ -206,43 +197,6 @@ dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
         const text = formatCount(value);
         if (span.textContent !== text) span.textContent = text;
         return true;
-    }
-
-    function ensureProximitySpacer(likeHost, dislikeHost) {
-        if (!likeHost || !dislikeHost || likeHost.parentElement !== dislikeHost.parentElement) {
-            document.getElementById(SPACER_ID)?.remove();
-            return;
-        }
-        let spacer = document.getElementById(SPACER_ID);
-        if (!spacer) {
-            spacer = document.createElement("span");
-            spacer.id = SPACER_ID;
-            spacer.setAttribute("aria-hidden", "true");
-            spacer.setAttribute("data-ryd-proximity", "1");
-        }
-        // Insert only — never relocate YouTube's like/dislike hosts.
-        if (likeHost.nextElementSibling !== spacer) {
-            likeHost.after(spacer);
-        }
-    }
-
-    function unhideCompactify() {
-        const root =
-            document.querySelector("yt-compactify-video-action-bar-view-model") ||
-            document.querySelector(".ytCompactifyVideoActionBarViewModelActionButtons");
-        if (!root) return;
-        for (const node of [
-            root,
-            ...root.querySelectorAll(
-                ".ytCompactifyVideoActionBarViewModelHidden, .ytCompactifyVideoActionBarViewModelUnmeasured"
-            ),
-        ]) {
-            if (node.classList?.contains("yt-pip-hide-share")) continue;
-            node.classList.remove(
-                "ytCompactifyVideoActionBarViewModelHidden",
-                "ytCompactifyVideoActionBarViewModelUnmeasured"
-            );
-        }
     }
 
     async function fetchVotes(videoId) {
@@ -279,7 +233,7 @@ dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
         if (!videoId) return;
 
         ensureStyles();
-        unhideCompactify();
+        document.getElementById("ryd-grok-proximity-spacer")?.remove();
 
         const likeHost = findLikeHost();
         const dislikeHost = findDislikeHost();
@@ -294,38 +248,60 @@ dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
             if (getVideoId() !== videoId) return;
             setCount(likeHost, LIKE_COUNT_ID, votes.likes);
             setCount(dislikeHost, DISLIKE_COUNT_ID, votes.dislikes);
-            ensureProximitySpacer(likeHost, dislikeHost);
-            unhideCompactify();
         } catch (_) {
             // Keep UI intact if API is unreachable.
         }
     }
 
-    let scheduled = false;
+    // Player ticks must not wake this script. Only the metadata block and
+    // top-level page swaps (SPA navigation) do.
+    let debounceTimer = 0;
+    let watchRoot = null;
+
     function schedule() {
-        if (scheduled) return;
-        scheduled = true;
-        requestAnimationFrame(() => {
-            scheduled = false;
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => {
+            debounceTimer = 0;
             render().catch(() => {});
-        });
+        }, 300);
     }
 
-    const observer = new MutationObserver(schedule);
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    const metaObserver = new MutationObserver(schedule);
+
+    function bindWatchRoot() {
+        const root = document.querySelector("ytm-slim-video-metadata-section-renderer, ytd-watch-metadata");
+        if (root === watchRoot && root?.isConnected) return;
+        metaObserver.disconnect();
+        watchRoot = root && root.isConnected ? root : null;
+        if (watchRoot) metaObserver.observe(watchRoot, { childList: true, subtree: true });
+    }
+
+    const pageObserver = new MutationObserver(() => {
+        bindWatchRoot();
+        schedule();
+    });
+
+    function observePage() {
+        if (!document.body) return;
+        pageObserver.observe(document.body, { childList: true });
+    }
 
     document.addEventListener("yt-navigate-finish", schedule, true);
     document.addEventListener("yt-page-data-updated", schedule, true);
-    window.addEventListener("historyChanged", schedule, true);
 
-    const oldPush = history.pushState;
-    history.pushState = function pushState() {
-        const ret = oldPush.apply(this, arguments);
-        window.dispatchEvent(new Event("historyChanged"));
-        return ret;
-    };
-    window.addEventListener("popstate", () => window.dispatchEvent(new Event("historyChanged")));
+    if (document.body) observePage();
+    else document.addEventListener("DOMContentLoaded", observePage, { once: true });
 
+    bindWatchRoot();
     schedule();
-    setInterval(schedule, 2000);
+
+    setInterval(() => {
+        const videoId = getVideoId();
+        if (!videoId) return;
+        bindWatchRoot();
+        const like = document.getElementById(LIKE_COUNT_ID);
+        const dislike = document.getElementById(DISLIKE_COUNT_ID);
+        if (like?.textContent && dislike?.textContent && videoId === lastVideoId) return;
+        render().catch(() => {});
+    }, 5000);
 })();
