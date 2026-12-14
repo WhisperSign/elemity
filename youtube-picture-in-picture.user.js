@@ -4,7 +4,7 @@
 // @author      dinoosauro, WhisperSign
 // @license     MIT
 // @match       *://*.youtube.com/*
-// @version     1.3.3
+// @version     1.3.4
 // @namespace   https://github.com/WhisperSign/elemity
 // @homepageURL https://github.com/WhisperSign/elemity
 // @downloadURL https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-picture-in-picture.user.js
@@ -239,23 +239,88 @@ ytd-watch-metadata #${BUTTON_ID}{
         return wrap;
     }
 
-    function ensureShareInOverflowMenu() {
-        if (document.getElementById(SHARE_MENU_ID)) return;
-
-        const list =
+    function findOverflowList() {
+        return (
             document.querySelector("bottom-sheet-layout yt-list-view-model") ||
-            document.querySelector("yt-list-view-model.ytListViewModelHost") ||
             document.querySelector("ytm-menu-popup-renderer #items") ||
-            null;
-        if (!list) return;
-
-        // Only inject into the watch overflow sheet that already has Save/Report-like items.
-        const text = list.textContent || "";
-        if (!/Сохранить|Пожаловаться|Save|Report|Скачать|Download/i.test(text)) return;
-        if (isShareLabel(text) && list.querySelector(`#${SHARE_MENU_ID}`)) return;
-
-        list.prepend(buildShareMenuItem());
+            null
+        );
     }
+
+    function menuItemLabel(el) {
+        return (el?.innerText || el?.textContent || "").replace(/\s+/g, " ").trim();
+    }
+
+    function placeShareAfterSave(list, item) {
+        const save = [...list.children].find((el) => /^(сохранить|save)$/i.test(menuItemLabel(el)));
+        if (save) {
+            if (save.nextElementSibling !== item) save.after(item);
+            return;
+        }
+        const report = [...list.children].find((el) => /пожаловаться|report/i.test(menuItemLabel(el)));
+        if (report) {
+            if (report.previousElementSibling !== item) report.before(item);
+            return;
+        }
+        if (item.parentElement !== list) list.append(item);
+    }
+
+    function ensureShareInOverflowMenu() {
+        const list = findOverflowList();
+        if (!list) return false;
+
+        const labels = [...list.children].map(menuItemLabel).join("\n");
+        if (!/сохранить|save|пожаловаться|report/i.test(labels)) return false;
+
+        let item = document.getElementById(SHARE_MENU_ID);
+        if (!item) item = buildShareMenuItem();
+        placeShareAfterSave(list, item);
+        return true;
+    }
+
+    // The overflow sheet is outside the metadata block, so the metadata
+    // observer never sees it. Arm a short watcher only after the ⋮ tap.
+    let sheetObserver = null;
+    let sheetWatchTimer = 0;
+
+    function stopSheetWatch() {
+        sheetObserver?.disconnect();
+        sheetObserver = null;
+        clearTimeout(sheetWatchTimer);
+        sheetWatchTimer = 0;
+    }
+
+    function watchOverflowSheet() {
+        const sheet = document.querySelector("bottom-sheet-layout, ytm-menu-popup-renderer");
+        if (!sheet) return;
+        if (!sheetObserver) {
+            sheetObserver = new MutationObserver(() => {
+                ensureShareInOverflowMenu();
+            });
+        }
+        sheetObserver.disconnect();
+        sheetObserver.observe(sheet, { childList: true, subtree: true });
+        ensureShareInOverflowMenu();
+        clearTimeout(sheetWatchTimer);
+        sheetWatchTimer = setTimeout(() => {
+            if (!document.querySelector("bottom-sheet-layout, ytm-menu-popup-renderer")) stopSheetWatch();
+            else sheetObserver?.disconnect();
+        }, 2500);
+    }
+
+    document.addEventListener(
+        "click",
+        (event) => {
+            const hit = event.target?.closest?.(
+                "yt-overflow-menu-button-view-model, button[aria-label='Другие действия'], button[aria-label*='More actions' i]"
+            );
+            if (!hit || !location.pathname.includes("/watch")) return;
+            setTimeout(watchOverflowSheet, 40);
+            setTimeout(watchOverflowSheet, 180);
+            setTimeout(watchOverflowSheet, 450);
+        },
+        true
+    );
 
     function buildPipIcon() {
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
