@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Return YouTube Dislike (Grok)
 // @namespace    https://github.com/WhisperSign/elemity
-// @version      1.0.5
-// @description  Shows like/dislike counts on YouTube mobile Compactify + slim action bars via returnyoutubedislikeapi.com
+// @version      1.0.6
+// @description  Shows like/dislike counts on YouTube mobile Compactify, slim bars, and the new desktop watch UI via returnyoutubedislikeapi.com
 // @author       WhisperSign (API by returnyoutubedislike.com / Anarios)
 // @license      MIT
 // @match        *://*.youtube.com/*
@@ -21,6 +21,7 @@
     const STYLE_ID = "ryd-grok-style";
     const LIKE_COUNT_ID = "ryd-grok-like-count";
     const DISLIKE_COUNT_ID = "ryd-grok-dislike-count";
+    const NATIVE_COUNT_HIDDEN = "ryd-grok-native-count-hidden";
     const API = "https://returnyoutubedislikeapi.com/votes?videoId=";
 
     const cache = new Map();
@@ -72,8 +73,8 @@ dislike-button-view-model.ytCompactifyVideoActionBarViewModelActionButton,
   min-width:36px !important;
 }
 
-like-button-view-model button.ryd-grok-has-count,
-dislike-button-view-model button.ryd-grok-has-count,
+.ytCompactifyVideoActionBarViewModelActionButtons like-button-view-model button.ryd-grok-has-count,
+.ytCompactifyVideoActionBarViewModelActionButtons dislike-button-view-model button.ryd-grok-has-count,
 .slim-video-action-bar-actions like-button-view-model button.ryd-grok-has-count,
 .slim-video-action-bar-actions dislike-button-view-model button.ryd-grok-has-count{
   display:inline-flex !important;
@@ -88,18 +89,23 @@ dislike-button-view-model button.ryd-grok-has-count,
   box-sizing:border-box !important;
 }
 
-like-button-view-model button.ryd-grok-has-count .ytSpecButtonShapeNextIcon,
-dislike-button-view-model button.ryd-grok-has-count .ytSpecButtonShapeNextIcon,
-like-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon"],
-dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon"]{
+.ytCompactifyVideoActionBarViewModelActionButtons like-button-view-model button.ryd-grok-has-count .ytSpecButtonShapeNextIcon,
+.ytCompactifyVideoActionBarViewModelActionButtons dislike-button-view-model button.ryd-grok-has-count .ytSpecButtonShapeNextIcon,
+.slim-video-action-bar-actions like-button-view-model button.ryd-grok-has-count .ytSpecButtonShapeNextIcon,
+.slim-video-action-bar-actions dislike-button-view-model button.ryd-grok-has-count .ytSpecButtonShapeNextIcon,
+.ytCompactifyVideoActionBarViewModelActionButtons like-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon"],
+.ytCompactifyVideoActionBarViewModelActionButtons dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon"],
+.slim-video-action-bar-actions like-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon"],
+.slim-video-action-bar-actions dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon"]{
   margin:0 !important;
   margin-inline-end:0 !important;
   padding:0 !important;
 }
 
-#${LIKE_COUNT_ID},
-#${DISLIKE_COUNT_ID},
-.ryd-grok-count{
+.ytCompactifyVideoActionBarViewModelActionButtons #${LIKE_COUNT_ID},
+.ytCompactifyVideoActionBarViewModelActionButtons #${DISLIKE_COUNT_ID},
+.slim-video-action-bar-actions #${LIKE_COUNT_ID},
+.slim-video-action-bar-actions #${DISLIKE_COUNT_ID}{
   display:inline-block !important;
   position:relative !important;
   z-index:1 !important;
@@ -111,6 +117,43 @@ dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon
   pointer-events:none !important;
   letter-spacing:-0.02em !important;
   margin:0 !important;
+  padding:0 !important;
+}
+
+/* Desktop watch page: keep the segmented pill, replace тыс. and add dislike count */
+ytd-watch-metadata .${NATIVE_COUNT_HIDDEN}{
+  display:none !important;
+}
+ytd-watch-metadata segmented-like-dislike-button-view-model,
+ytd-watch-metadata like-button-view-model,
+ytd-watch-metadata dislike-button-view-model{
+  width:auto !important;
+  max-width:none !important;
+  overflow:visible !important;
+}
+ytd-watch-metadata like-button-view-model button.ryd-grok-has-count,
+ytd-watch-metadata dislike-button-view-model button.ryd-grok-has-count{
+  display:inline-flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  width:auto !important;
+  min-width:0 !important;
+  max-width:none !important;
+  overflow:visible !important;
+  box-sizing:border-box !important;
+}
+ytd-watch-metadata #${LIKE_COUNT_ID},
+ytd-watch-metadata #${DISLIKE_COUNT_ID}{
+  display:inline-block !important;
+  position:relative !important;
+  z-index:1 !important;
+  font-size:14px !important;
+  line-height:20px !important;
+  font-weight:500 !important;
+  color:inherit !important;
+  white-space:nowrap !important;
+  pointer-events:none !important;
+  margin:0 0 0 6px !important;
   padding:0 !important;
 }
 `;
@@ -136,29 +179,44 @@ dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon
         return String(Math.round(num));
     }
 
+    function isVisible(el) {
+        if (!el || !el.isConnected) return false;
+        const rect = el.getBoundingClientRect();
+        return rect.width > 1 && rect.height > 1;
+    }
+
     function findActionBar() {
-        return (
+        const mobile =
             document.querySelector(".ytCompactifyVideoActionBarViewModelActionButtons") ||
-            document.querySelector(".slim-video-action-bar-actions") ||
-            document.querySelector("ytd-watch-metadata #top-level-buttons-computed") ||
-            null
-        );
+            document.querySelector(".slim-video-action-bar-actions");
+        if (mobile && isVisible(mobile)) return mobile;
+
+        const desktopBars = [...document.querySelectorAll("ytd-watch-metadata #top-level-buttons-computed")];
+        return desktopBars.find(isVisible) || desktopBars[0] || mobile || null;
+    }
+
+    function findVisibleHost(selector, bar = findActionBar()) {
+        if (bar) {
+            const scoped = [...bar.querySelectorAll(selector)].find(isVisible);
+            if (scoped) return scoped;
+        }
+        return [...document.querySelectorAll(selector)].find(isVisible) || null;
     }
 
     function findLikeHost(bar = findActionBar()) {
-        return (
-            bar?.querySelector(":scope > like-button-view-model") ||
-            document.querySelector("like-button-view-model") ||
-            null
-        );
+        return findVisibleHost("like-button-view-model", bar);
     }
 
     function findDislikeHost(bar = findActionBar()) {
-        return (
-            bar?.querySelector(":scope > dislike-button-view-model") ||
-            document.querySelector("dislike-button-view-model") ||
-            null
-        );
+        return findVisibleHost("dislike-button-view-model", bar);
+    }
+
+    function hideNativeCount(button) {
+        const native = button.querySelector(".ytSpecButtonShapeNextButtonTextContent");
+        if (!native) return;
+        if (native.textContent.trim() && !native.classList.contains(NATIVE_COUNT_HIDDEN)) {
+            native.classList.add(NATIVE_COUNT_HIDDEN);
+        }
     }
 
     function ensureCountSpan(host, id) {
@@ -175,12 +233,15 @@ dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon
             span.className = "ryd-grok-count";
             span.setAttribute("data-ryd-id", id);
             span.setAttribute("aria-hidden", "true");
-            // Place after the icon, before touch-feedback if present.
+            // Place after the icon, before native label / touch-feedback.
+            const native = button.querySelector(".ytSpecButtonShapeNextButtonTextContent");
             const touch = button.querySelector("yt-touch-feedback-shape");
-            if (touch) button.insertBefore(span, touch);
+            if (native) button.insertBefore(span, native);
+            else if (touch) button.insertBefore(span, touch);
             else button.append(span);
         }
 
+        hideNativeCount(button);
         if (!button.classList.contains("ryd-grok-has-count")) button.classList.add("ryd-grok-has-count");
         if (button.classList.contains("ytSpecButtonShapeNextIconButton")) {
             button.classList.remove("ytSpecButtonShapeNextIconButton");
@@ -197,6 +258,12 @@ dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon
         const text = formatCount(value);
         if (span.textContent !== text) span.textContent = text;
         return true;
+    }
+
+    function countsAreLive() {
+        const like = document.getElementById(LIKE_COUNT_ID);
+        const dislike = document.getElementById(DISLIKE_COUNT_ID);
+        return Boolean(like?.textContent && dislike?.textContent && isVisible(like) && isVisible(dislike));
     }
 
     async function fetchVotes(videoId) {
@@ -299,9 +366,7 @@ dislike-button-view-model button.ryd-grok-has-count [class*="ButtonShapeNextIcon
         const videoId = getVideoId();
         if (!videoId) return;
         bindWatchRoot();
-        const like = document.getElementById(LIKE_COUNT_ID);
-        const dislike = document.getElementById(DISLIKE_COUNT_ID);
-        if (like?.textContent && dislike?.textContent && videoId === lastVideoId) return;
+        if (countsAreLive() && videoId === lastVideoId) return;
         render().catch(() => {});
     }, 5000);
 })();

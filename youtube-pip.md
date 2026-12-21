@@ -1,6 +1,6 @@
-# YouTube mobile userscripts (Grok)
+# YouTube userscripts (Grok)
 
-Compactify-aware fixes for `m.youtube.com`.
+Compactify-aware fixes for `m.youtube.com`, plus the new desktop watch UI.
 
 ## YouTube Picture-in-Picture (Grok)
 
@@ -15,6 +15,7 @@ Install: https://raw.githubusercontent.com/WhisperSign/elemity/main/youtube-pict
 Install: https://raw.githubusercontent.com/WhisperSign/elemity/main/return-youtube-dislike-mobile.user.js
 
 - Shows like + dislike counts on Compactify / slim icon buttons
+- On the new desktop watch UI, replaces the native like label and adds the missing dislike count
 - Uses https://returnyoutubedislikeapi.com
 - Disable or ignore the stock Anarios mobile path if it conflicts; this script targets the new DOM where `.button-renderer-text` is gone
 
@@ -22,3 +23,4 @@ Install: https://raw.githubusercontent.com/WhisperSign/elemity/main/return-youtu
 
 - New mobile Compactify action bar
 - Legacy mobile slim action bar
+- New desktop watch action bar (`segmented-like-dislike-button-view-model`)
