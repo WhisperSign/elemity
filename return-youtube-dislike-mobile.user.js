@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Return YouTube Dislike (Grok)
 // @namespace    https://github.com/WhisperSign/elemity
-// @version      1.0.7
+// @version      1.0.6
 // @description  Shows like/dislike counts on YouTube mobile Compactify, slim bars, and the new desktop watch UI via returnyoutubedislikeapi.com
 // @author       WhisperSign (API by returnyoutubedislike.com / Anarios)
 // @license      MIT
@@ -12,9 +12,6 @@
 // @downloadURL  https://raw.githubusercontent.com/WhisperSign/elemity/main/return-youtube-dislike-mobile.user.js
 // @updateURL    https://raw.githubusercontent.com/WhisperSign/elemity/main/return-youtube-dislike-mobile.user.js
 // @connect      returnyoutubedislikeapi.com
-// @grant        GM.xmlHttpRequest
-// @grant        GM_xmlhttpRequest
-// @inject-into  auto
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -269,86 +266,23 @@ ytd-watch-metadata #${DISLIKE_COUNT_ID}{
         return Boolean(like?.textContent && dislike?.textContent && isVisible(like) && isVisible(dislike));
     }
 
-    function parseVotes(data) {
-        return {
-            likes: Number(data.likes) || 0,
-            dislikes: Number(data.dislikes) || 0,
-        };
-    }
-
-    function requestWithGm(url) {
-        const modern = typeof GM !== "undefined" && typeof GM.xmlHttpRequest === "function"
-            ? GM.xmlHttpRequest.bind(GM)
-            : null;
-        const legacy = typeof GM_xmlhttpRequest === "function" ? GM_xmlhttpRequest : null;
-        const request = modern || legacy;
-        if (!request) return null;
-
-        return new Promise((resolve, reject) => {
-            let settled = false;
-            const finish = (fn, value) => {
-                if (settled) return;
-                settled = true;
-                fn(value);
-            };
-            const handleResponse = (res) => {
-                const status = Number(res?.status) || 0;
-                if (status < 200 || status >= 300) {
-                    finish(reject, new Error(`RYD HTTP ${status}`));
-                    return;
-                }
-                try {
-                    const raw = res.responseText || res.response;
-                    finish(resolve, typeof raw === "string" ? JSON.parse(raw) : raw);
-                } catch (err) {
-                    finish(reject, err);
-                }
-            };
-
-            try {
-                const pending = request({
-                    method: "GET",
-                    url,
-                    timeout: 15000,
-                    headers: { Accept: "application/json" },
-                    onload: handleResponse,
-                    onerror: () => finish(reject, new Error("RYD network")),
-                    ontimeout: () => finish(reject, new Error("RYD timeout")),
-                });
-                if (pending && typeof pending.then === "function") {
-                    pending.then(handleResponse, (err) => finish(reject, err));
-                }
-            } catch (err) {
-                finish(reject, err);
-            }
-        });
-    }
-
-    async function requestVotes(videoId) {
-        const url = API + encodeURIComponent(videoId);
-        const gmPromise = requestWithGm(url);
-        if (gmPromise) {
-            try {
-                return await gmPromise;
-            } catch (_) {
-                // Safari Userscripts can fail GM first; page fetch is the fallback.
-            }
-        }
-        const response = await fetch(url, {
-            credentials: "omit",
-            cache: "no-store",
-        });
-        if (!response.ok) throw new Error(`RYD HTTP ${response.status}`);
-        return response.json();
-    }
-
     async function fetchVotes(videoId) {
         if (cache.has(videoId)) return cache.get(videoId);
         if (inFlight?.videoId === videoId) return inFlight.promise;
 
-        const promise = requestVotes(videoId)
+        const promise = fetch(API + encodeURIComponent(videoId), {
+            credentials: "omit",
+            cache: "no-store",
+        })
+            .then((r) => {
+                if (!r.ok) throw new Error(`RYD HTTP ${r.status}`);
+                return r.json();
+            })
             .then((data) => {
-                const votes = parseVotes(data);
+                const votes = {
+                    likes: Number(data.likes) || 0,
+                    dislikes: Number(data.dislikes) || 0,
+                };
                 cache.set(videoId, votes);
                 return votes;
             })
@@ -379,9 +313,8 @@ ytd-watch-metadata #${DISLIKE_COUNT_ID}{
         try {
             const votes = await fetchVotes(videoId);
             if (getVideoId() !== videoId) return;
-            // YouTube can replace the buttons while the API request is in flight.
-            setCount(findLikeHost(), LIKE_COUNT_ID, votes.likes);
-            setCount(findDislikeHost(), DISLIKE_COUNT_ID, votes.dislikes);
+            setCount(likeHost, LIKE_COUNT_ID, votes.likes);
+            setCount(dislikeHost, DISLIKE_COUNT_ID, votes.dislikes);
         } catch (_) {
             // Keep UI intact if API is unreachable.
         }
